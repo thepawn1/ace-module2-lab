@@ -21,6 +21,42 @@ function favicon () {
   return utils.extractFilename(config.get('application.favicon'))
 }
 
+function isSafeCode (code: string): boolean {
+  if (typeof code !== 'string') return false
+
+  // Regexes for safe tokens
+  const tokens = [
+    /^\s+/,                                                      // whitespace
+    /^\d+(?:\.\d+)?/,                                            // numbers (integers and floats)
+    /^"(?:[^"\\]|\\.)*"/,                                        // double-quoted strings
+    /^'(?:[^'\\]|\\.)*'/,                                        // single-quoted strings
+    /^\bMath\.(?:abs|acos|acosh|asin|asinh|atan|atan2|atanh|cbrt|ceil|clz32|cos|cosh|exp|expm1|floor|fround|hypot|imul|log|log10|log1p|log2|max|min|pow|random|round|sign|sin|sinh|sqrt|tan|tanh|trunc|PI|E|LN2|LN10|LOG2E|LOG10E|SQRT1_2|SQRT2)\b/, // Math
+    /^\b(?:true|false|null|undefined)\b/,                        // safe keywords
+    /^(?:\*\*|&&|\|\||===|!==|==|!=|<=|>=|<<|>>>|>>|[+\-\*\/%&|^~<>!?:]|,)/, // operators and comma
+    /^[()]/                                                      // parentheses
+  ]
+
+  let remaining = code.trim()
+  if (remaining === '') return false
+
+  while (remaining.length > 0) {
+    let matched = false
+    for (const regex of tokens) {
+      const match = remaining.match(regex)
+      if (match) {
+        remaining = remaining.slice(match[0].length).trim()
+        matched = true
+        break
+      }
+    }
+    if (!matched) {
+      return false // Found an unsafe token or character!
+    }
+  }
+
+  return true
+}
+
 export function getUserProfile () {
   return async (req: Request, res: Response, next: NextFunction) => {
     let template: string
@@ -58,12 +94,15 @@ export function getUserProfile () {
         if (!code) {
           throw new Error('Username is null')
         }
+        if (!isSafeCode(code)) {
+          throw new Error('Unsafe expression')
+        }
         username = eval(code) // eslint-disable-line no-eval
       } catch (err) {
-        username = '\\' + username
+        username = '\\\\' + username
       }
     } else {
-      username = '\\' + username
+      username = '\\\\' + username
     }
 
     const themeKey = config.get<string>('application.theme') as keyof typeof themes
